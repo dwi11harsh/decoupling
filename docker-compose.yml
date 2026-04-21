@@ -34,6 +34,22 @@ services:
       redis:
         condition: service_healthy
 
+  bullboard:
+    image: deadly0/bull-board
+    container_name: bullboard
+    restart: unless-stopped
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      BULL_VERSION: BULLMQ
+    ports:
+      - "3000:3000"
+    networks:
+      - redis-network
+    depends_on:
+      redis:
+        condition: service_healthy
+
 volumes:
   redis-data:
     driver: local
