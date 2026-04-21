@@ -1,0 +1,98 @@
+# Global settings for the entire BullMQ system
+global:
+  max_total_workers: 20 # Maximum combined workers across all queues
+
+# Queue and Worker configurations, keyed by a unique identifier
+queues:
+  # ------------------------------
+  # High-priority email queue that never scales to zero
+  # ------------------------------
+  email_notifications:
+    # Queue-specific options (passed to new Queue(name, opts))
+    name: "email-queue" # The actual Redis queue name
+    default_job_options: # BullMQ JobOptions defaults for this queue
+      attempts: 3
+      backoff:
+        type: "exponential"
+        delay: 2000
+      removeOnComplete: 100
+      removeOnFail: 500
+
+    # Worker configuration
+    worker:
+      # Core worker options (passed to new Worker(name, processor, opts))
+      concurrency: 5 # Jobs processed simultaneously by this worker
+      lock_duration: 60000 # Lock duration in ms
+      lock_renew_time: 45000 # Lock renew time in ms (must be < lock_duration)
+      autorun: true
+      use_worker_threads: false
+
+      # Scaling parameters (for a dynamic worker manager)
+      min_workers: 2 # Always keep at least 2 workers (no cold start)
+      max_workers: 5 # Maximum number of worker instances for this queue
+      concurrency_per_worker: 2 # Additional jobs per worker (total capacity = workers * concurrency)
+
+      scale_up_threshold: 50 # Add a worker when waiting count > 50
+      scale_down_threshold: 10 # Remove a worker when waiting count < 10
+
+      # Conditional activation: Start workers only if these conditions are met
+      min_wait_count: null # Ignore if null
+      min_wait_time: null # In seconds; ignore if null
+
+      max_idle_wait: null # Seconds after which idle worker terminates (can reduce to zero)
+
+  # ------------------------------
+  # Example: Report generation queue that CAN scale to zero
+  # ------------------------------
+  report_generation:
+    name: "report-queue"
+    default_job_options:
+      attempts: 1
+      removeOnComplete: true
+
+    worker:
+      concurrency: 2
+      lock_duration: 30000
+      lock_renew_time: 20000
+      autorun: true
+      use_worker_threads: false
+
+      min_workers: 0 # Allowed to scale to zero
+      max_workers: 8
+      concurrency_per_worker: 3
+
+      scale_up_threshold: 20
+      scale_down_threshold: 5
+
+      min_wait_count: null
+      min_wait_time: null
+
+      max_idle_wait: 60 # Terminate idle workers after 60 seconds
+
+  # ------------------------------
+  # Example: Scraper DLQ that activates conditionally
+  # ------------------------------
+  scraper_dlq:
+    name: "scraper-dlq"
+    default_job_options:
+      attempts: 0
+      removeOnFail: 1000
+
+    worker:
+      concurrency: 1
+      lock_duration: 60000
+      lock_renew_time: 45000
+      autorun: true
+      use_worker_threads: false
+
+      min_workers: 0
+      max_workers: 3
+      concurrency_per_worker: 4
+
+      scale_up_threshold: 30
+      scale_down_threshold: 5
+
+      min_wait_count: 15 # Only start worker if ≥15 jobs waiting
+      min_wait_time: 300 # OR oldest job waiting ≥300 seconds
+
+      max_idle_wait: 30 # Terminate after 30s idle
